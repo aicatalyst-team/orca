@@ -1,0 +1,57 @@
+# AutoPoC: Orca headless server (official release bundle) on UBI 9
+# Release v1.4.316 / commit 2c4d6387ff75d332e5c5189f6b1e575cd877dfef
+FROM registry.access.redhat.com/ubi9/ubi:latest
+
+ARG ORCA_VERSION=1.4.316
+ARG ORCA_URL=https://github.com/stablyai/orca/releases/download/v1.4.316/orca-server-linux-x64.tar.gz
+ARG ORCA_SHA256=f78927d4d2a484f7747e6ccf1ddae3c682527e6c8d2ce56a5156a6b52eba9d19
+
+LABEL name="orca-server" \
+      version="${ORCA_VERSION}" \
+      summary="Orca headless server (orcad + orca-ide CLI) on UBI 9" \
+      io.k8s.description="Official Orca v1.4.316 Linux x64 server bundle for an AutoPoC evaluation" \
+      project="orca" \
+      org.opencontainers.image.source="https://github.com/stablyai/orca" \
+      org.opencontainers.image.licenses="MIT"
+
+USER 0
+
+RUN dnf -y install --setopt=install_weak_deps=False --nodocs \
+        git tar gzip procps-ng iproute which findutils \
+    && dnf clean all && rm -rf /var/cache/dnf
+
+# Download the pinned release, verify its checksum before extracting anything.
+RUN set -eux; \
+    curl -fsSL --retry 3 -o /tmp/orca-server.tar.gz "${ORCA_URL}"; \
+    echo "${ORCA_SHA256}  /tmp/orca-server.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/orca-server; \
+    tar -xzf /tmp/orca-server.tar.gz -C /opt/orca-server --strip-components=1 --no-same-owner; \
+    rm -f /tmp/orca-server.tar.gz; \
+    test -x /opt/orca-server/bin/orca-ide; \
+    ln -s /opt/orca-server/bin/orca-ide /usr/local/bin/orca-ide
+
+COPY entrypoint.sh /usr/local/bin/orca-entrypoint.sh
+
+# Writable HOME/XDG locations (an emptyDir is mounted over /tmp/orca-home at runtime).
+# OpenShift supplies the UID. Keep the system account database immutable to it.
+RUN mkdir -p /tmp/orca-home /opt/app-root \
+    && chmod 0755 /usr/local/bin/orca-entrypoint.sh \
+    && chgrp -R 0 /tmp/orca-home /opt/app-root /opt/orca-server \
+    && chmod -R g=u /tmp/orca-home /opt/app-root
+
+ENV HOME=/tmp/orca-home \
+    XDG_CONFIG_HOME=/tmp/orca-home/.config \
+    XDG_DATA_HOME=/tmp/orca-home/.local/share \
+    XDG_STATE_HOME=/tmp/orca-home/.local/state \
+    XDG_CACHE_HOME=/tmp/orca-home/.cache \
+    XDG_RUNTIME_DIR=/tmp/orca-home/.run \
+    PATH=/opt/orca-server/bin:/usr/local/bin:/usr/bin:/bin \
+    DO_NOT_TRACK=1 \
+    ORCA_TELEMETRY_DISABLED=1
+
+WORKDIR /tmp/orca-home
+EXPOSE 6768
+USER 1001
+
+ENTRYPOINT ["/usr/local/bin/orca-entrypoint.sh"]
+CMD ["orca-ide", "serve", "--bind", "127.0.0.1", "--port", "6768", "--no-pairing"]

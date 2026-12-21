@@ -1,0 +1,98 @@
+# Orca headless server (v1.4.316) for the AutoPoC evaluation.
+# Private by design: the runtime binds 127.0.0.1 only, pairing is disabled and there is
+# no Service or Route. Exercise it with `oc exec deploy/orca-server -n ${NAMESPACE} -- orca-ide ...`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orca-server
+  labels:
+    app: orca-server
+    autopoc.io/project: orca
+  annotations:
+    image.openshift.io/triggers: '[{"from":{"kind":"ImageStreamTag","name":"orca-server:latest"},"fieldPath":"spec.template.spec.containers[?(@.name==\"orca-server\")].image","paused":true}]'
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: orca-server
+  template:
+    metadata:
+      labels:
+        app: orca-server
+        autopoc.io/project: orca
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: orca-server
+          image: orca-server:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/orca-entrypoint.sh"]
+          args: ["orca-ide", "serve", "--bind", "127.0.0.1", "--port", "6768", "--no-pairing"]
+          env:
+            - name: HOME
+              value: /tmp/orca-home
+            - name: XDG_CONFIG_HOME
+              value: /tmp/orca-home/.config
+            - name: XDG_DATA_HOME
+              value: /tmp/orca-home/.local/share
+            - name: XDG_STATE_HOME
+              value: /tmp/orca-home/.local/state
+            - name: XDG_CACHE_HOME
+              value: /tmp/orca-home/.cache
+            - name: XDG_RUNTIME_DIR
+              value: /tmp/orca-home/.run
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: ORCA_TELEMETRY_DISABLED
+              value: "1"
+          ports:
+            - name: runtime
+              containerPort: 6768
+              protocol: TCP
+          readinessProbe:
+            exec:
+              # LISTEN (0A) on 127.0.0.1:6768 (0100007F:1A70); the image has no ss/netstat.
+              command: ["sh", "-c", "grep -q ' 0100007F:1A70 00000000:0000 0A ' /proc/net/tcp"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "pgrep -f 'orca' >/dev/null"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: orca-home
+              mountPath: /tmp/orca-home
+            - name: tmp
+              mountPath: /tmp/scratch
+      volumes:
+        - name: orca-home
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi

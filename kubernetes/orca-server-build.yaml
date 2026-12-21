@@ -1,0 +1,42 @@
+# Build resources: integrated-registry ImageStream + Docker-strategy binary build.
+# Start with: oc start-build orca-server --from-dir=autopoc/orca-server -n ${NAMESPACE} --follow
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: orca-server
+  labels:
+    app: orca-server
+    autopoc.io/project: orca
+spec:
+  lookupPolicy:
+    local: true
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: orca-server
+  labels:
+    app: orca-server
+    autopoc.io/project: orca
+spec:
+  runPolicy: Serial
+  source:
+    type: Binary
+    binary: {}
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Dockerfile.ubi
+  output:
+    to:
+      kind: ImageStreamTag
+      name: orca-server:latest
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  successfulBuildsHistoryLimit: 3
+  failedBuildsHistoryLimit: 3
