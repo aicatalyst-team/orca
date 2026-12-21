@@ -1,0 +1,7 @@
+poc_plan:
+  scenarios:
+    - name: serve-flags-help
+    - name: server-status
+    - name: repo-add
+    - name: worktree-create
+    - name: worktree-terminal-lifecycle
