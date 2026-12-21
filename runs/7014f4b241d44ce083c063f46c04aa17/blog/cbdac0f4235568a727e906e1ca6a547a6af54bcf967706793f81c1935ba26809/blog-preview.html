@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Running Orca&#x27;s coding workspaces in a private OpenShift pod</title>
+  <meta name="description" content="We ran Orca&#x27;s headless server on Red Hat OpenShift with no ingress or credentials. All five CLI checks passed. Here&#x27;s the setup, results, and limits.">
+
+
+
+
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Red Hat Text', sans-serif; font-size: 18px; line-height: 1.7; color: #151515; background: #FFFFFF; }
+    .rh-banner { background: #151515; padding: 12px 0; border-bottom: 3px solid #EE0000; }
+    .rh-banner-inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 24px; }
+    .rh-logo svg { height: 28px; width: auto; }
+    .rh-nav { display: flex; gap: 20px; }
+    .rh-nav a { color: #FFFFFF; text-decoration: none; font-size: 14px; font-weight: 500; }
+    .blog-bar { background: #F0F0F0; border-bottom: 1px solid #D2D2D2; padding: 14px 0; }
+    .blog-bar-inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; gap: 8px; font-size: 14px; color: #6A6E73; }
+    .blog-bar-inner a { color: #0066CC; text-decoration: none; }
+    .blog-bar-inner .sep { color: #B8BBBE; }
+    .hero { background: linear-gradient(135deg, #151515 0%, #292929 60%, #3F0000 100%); padding: 80px 0 72px; position: relative; overflow: hidden; }
+    .hero::after { content: ''; position: absolute; top: 0; right: 0; width: 40%; height: 100%; background: linear-gradient(180deg, rgba(238,0,0,0.08) 0%, rgba(238,0,0,0.02) 100%); pointer-events: none; }
+    .hero-inner { max-width: 800px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+    .hero-label { display: inline-block; background: #EE0000; color: #FFFFFF; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 12px; border-radius: 2px; margin-bottom: 24px; }
+    .hero h1 { font-family: 'Red Hat Display', sans-serif; font-size: 42px; font-weight: 700; line-height: 1.15; color: #FFFFFF; margin-bottom: 20px; }
+    .hero .subtitle { font-size: 20px; color: #B8BBBE; line-height: 1.5; margin-bottom: 32px; }
+    .hero-meta { display: flex; gap: 16px; color: #A3A3A3; font-size: 14px; }
+    .hero-meta .author { color: #FFFFFF; font-weight: 500; }
+    .hero-meta .dot { color: #6A6E73; }
+    .article-wrap { max-width: 800px; margin: 0 auto; padding: 56px 24px 80px; }
+    .article-wrap p { margin-bottom: 24px; }
+    .article-wrap a { color: #0066CC; text-decoration: none; }
+    .article-wrap h2 { font-family: 'Red Hat Display', sans-serif; font-size: 28px; font-weight: 600; margin-top: 48px; margin-bottom: 20px; padding-top: 8px; border-top: 2px solid #F0F0F0; }
+    .article-wrap h2:first-of-type { margin-top: 40px; }
+    .article-wrap h3 { font-family: 'Red Hat Display', sans-serif; font-size: 20px; font-weight: 600; margin-top: 32px; margin-bottom: 12px; }
+    .article-wrap ul, .article-wrap ol { margin-bottom: 24px; padding-left: 24px; }
+    .article-wrap li { margin-bottom: 16px; }
+    .tagline { font-size: 20px; font-weight: 500; color: #383838; margin: 32px 0; padding: 20px 24px; border-left: 4px solid #EE0000; background: #FEF0F0; }
+    .image-placeholder { margin: 40px 0; background: #F0F0F0; border: 2px dashed #D2D2D2; border-radius: 8px; padding: 48px 32px; text-align: center; }
+    .image-placeholder .ph-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; background: #E0E0E0; border-radius: 50%; margin-bottom: 16px; }
+    .image-placeholder .ph-icon svg { width: 28px; height: 28px; fill: #6A6E73; }
+    .image-placeholder .ph-title { font-family: 'Red Hat Display', sans-serif; font-size: 16px; font-weight: 600; color: #383838; margin-bottom: 8px; }
+    .image-placeholder .ph-alt { font-size: 14px; color: #6A6E73; font-style: italic; max-width: 560px; margin: 0 auto; }
+    .mermaid { margin: 40px 0; text-align: center; background: #FFFFFF; padding: 24px; border-radius: 8px; border: 1px solid #F0F0F0; }
+    .article-wrap pre { background: #1E1E1E; color: #D4D4D4; font-family: 'Red Hat Mono', monospace; font-size: 14px; line-height: 1.6; padding: 24px; border-radius: 8px; overflow-x: auto; margin-bottom: 24px; }
+    .article-wrap code { font-family: 'Red Hat Mono', monospace; font-size: 15px; background: #F0F0F0; padding: 2px 6px; border-radius: 3px; }
+    .article-wrap pre code { background: none; padding: 0; font-size: 14px; }
+    .rh-footer { background: #151515; padding: 40px 0; }
+    .rh-footer-inner { max-width: 1200px; margin: 0 auto; padding: 0 24px; display: flex; justify-content: space-between; }
+    .rh-footer-text { color: #6A6E73; font-size: 13px; }
+    .rh-footer-links { display: flex; gap: 24px; }
+    .rh-footer-links a { color: #A3A3A3; text-decoration: none; font-size: 13px; }
+    @media (max-width: 768px) { .hero h1 { font-size: 30px; } .article-wrap { padding: 40px 20px 60px; } }
+  </style>
+<style>figure{margin:24px 0}figure svg{width:100%;height:auto}pre{overflow:auto}table{display:block;overflow:auto}body{font-family:sans-serif}</style></head>
+<body><section class="hero"><div class="hero-inner"><span class="hero-label">AutoPoC &middot; OpenShift AI &middot; Blog preview</span><h1>Running Orca&#x27;s coding workspaces in a private OpenShift pod</h1></div></section><article class="article-wrap"><p>Can a team create a task branch, change a file, and hand it off for review without exposing a workspace server outside its pod? We tested that workflow with <a href="https://github.com/stablyai/orca">Orca</a> on Red Hat OpenShift. All five checks passed after one fix to the readiness probe.</p>
+<h2>What is Orca?</h2>
+<p>Orca runs CLI coding agents in parallel, each in its own Git worktree, with review and orchestration on top. Alongside its desktop app, the project ships a Linux server bundle containing <code>orcad</code> on a bundled Node runtime plus the <code>orca-ide</code> CLI. The server keeps repositories, worktrees, and terminals in one place, and the CLI drives it with JSON output.</p>
+<p>We tested release v1.4.316 (MIT license).</p>
+<h2>Why it matters for OpenShift AI</h2>
+<p>Red Hat OpenShift AI already gives teams model serving and governed projects. If agents are going to run against those models, the workspaces they edit code in need the same treatment: quotas, isolation, and no surprise network exposure. Our question was narrow. Can Orca's server live inside an OpenShift project under default restrictions and still do its core job?</p>
+<p>This PoC tested the workspace layer. We ran the CLI and Git without connecting an agent or model to Orca.</p>
+<h2>Setting up for deployment</h2>
+<p>We started from the release tag and found one deployable component: the server bundle. The desktop app, mobile app, and docs site were out of scope. We used the official prebuilt bundle and checked its pinned SHA-256 at build time.</p>
+<p>The plan had five checks, all driven through <code>oc exec</code>, because we didn't want any Service or Route.</p>
+<h2>Containerizing for OpenShift</h2>
+<p>The image is based on Red Hat Universal Base Image 9. It installs <code>git</code>, <code>procps-ng</code>, and a few tools, downloads the pinned bundle, verifies the checksum before extracting, and runs as a non-root user. OpenShift assigns an arbitrary UID at runtime, so the Deployment points <code>HOME</code> and the XDG directories at an emptyDir volume the pod can write to.</p>
+<p>One detail is worth calling out. A common pattern for arbitrary UIDs makes <code>/etc/passwd</code> group-writable so an entrypoint can add a user entry. We removed that group write before the build and confirmed the file is read-only at runtime.</p>
+<h2>Deploying to the cluster</h2>
+<p>We built the image in-cluster with an OpenShift binary build and deployed a single replica:</p>
+<figure><svg width="609pt" height="161pt"
+ viewBox="0.00 0.00 609.00 161.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(21.6 139.15)">
+<polygon fill="#f6f6f6" stroke="none" points="-21.6,21.6 -21.6,-139.15 587.61,-139.15 587.61,21.6 -21.6,21.6"/>
+
+<g id="node1" class="node">
+<title>exec</title>
+<path fill="white" stroke="#a30000" d="M12,-39.35C12,-39.35 157.92,-39.35 157.92,-39.35 163.92,-39.35 169.92,-45.35 169.92,-51.35 169.92,-51.35 169.92,-66.2 169.92,-66.2 169.92,-72.2 163.92,-78.2 157.92,-78.2 157.92,-78.2 12,-78.2 12,-78.2 6,-78.2 0,-72.2 0,-66.2 0,-66.2 0,-51.35 0,-51.35 0,-45.35 6,-39.35 12,-39.35"/>
+<text xml:space="preserve" text-anchor="middle" x="84.96" y="-54.1" font-family="Sans" font-size="14.00">Operator via oc exec</text>
+</g>
+
+<g id="node2" class="node">
+<title>pod</title>
+<path fill="white" stroke="#a30000" d="M217.92,-0.5C217.92,-0.5 360.84,-0.5 360.84,-0.5 366.84,-0.5 372.84,-6.5 372.84,-12.5 372.84,-12.5 372.84,-105.05 372.84,-105.05 372.84,-111.05 366.84,-117.05 360.84,-117.05 360.84,-117.05 217.92,-117.05 217.92,-117.05 211.92,-117.05 205.92,-111.05 205.92,-105.05 205.92,-105.05 205.92,-12.5 205.92,-12.5 205.92,-6.5 211.92,-0.5 217.92,-0.5"/>
+<text xml:space="preserve" text-anchor="middle" x="289.38" y="-92.95" font-family="Sans" font-size="14.00">Orca in one pod</text>
+<polyline fill="none" stroke="#a30000" points="205.92,-78.2 372.84,-78.2"/>
+<text xml:space="preserve" text-anchor="middle" x="289.38" y="-54.1" font-family="Sans" font-size="14.00">127.0.0.1 port 6768</text>
+<polyline fill="none" stroke="#a30000" points="205.92,-39.35 372.84,-39.35"/>
+<text xml:space="preserve" text-anchor="middle" x="289.38" y="-15.25" font-family="Sans" font-size="14.00">Pairing disabled</text>
+</g>
+
+<g id="edge1" class="edge">
+<title>exec&#45;&gt;pod</title>
+<path fill="none" stroke="#a30000" d="M170.34,-58.77C178.14,-58.77 186.07,-58.77 193.95,-58.77"/>
+<polygon fill="#a30000" stroke="#a30000" points="193.92,-62.28 203.92,-58.78 193.92,-55.28 193.92,-62.28"/>
+</g>
+
+<g id="node3" class="node">
+<title>disk</title>
+<path fill="white" stroke="#a30000" d="M420.84,-0.5C420.84,-0.5 554.01,-0.5 554.01,-0.5 560.01,-0.5 566.01,-6.5 566.01,-12.5 566.01,-12.5 566.01,-105.05 566.01,-105.05 566.01,-111.05 560.01,-117.05 554.01,-117.05 554.01,-117.05 420.84,-117.05 420.84,-117.05 414.84,-117.05 408.84,-111.05 408.84,-105.05 408.84,-105.05 408.84,-12.5 408.84,-12.5 408.84,-6.5 414.84,-0.5 420.84,-0.5"/>
+<text xml:space="preserve" text-anchor="middle" x="487.43" y="-92.95" font-family="Sans" font-size="14.00">Temporary storage</text>
+<polyline fill="none" stroke="#a30000" points="408.84,-78.2 566.01,-78.2"/>
+<text xml:space="preserve" text-anchor="middle" x="487.43" y="-54.1" font-family="Sans" font-size="14.00">Home 2 GiB</text>
+<polyline fill="none" stroke="#a30000" points="408.84,-39.35 566.01,-39.35"/>
+<text xml:space="preserve" text-anchor="middle" x="487.43" y="-15.25" font-family="Sans" font-size="14.00">Scratch 512 MiB</text>
+</g>
+
+<g id="edge2" class="edge">
+<title>pod&#45;&gt;disk</title>
+<path fill="none" stroke="#a30000" d="M373.24,-58.77C381.19,-58.77 389.28,-58.77 397.3,-58.77"/>
+<polygon fill="#a30000" stroke="#a30000" points="397.03,-62.28 407.03,-58.78 397.03,-55.28 397.03,-62.28"/>
+</g>
+</g>
+</svg></figure>
+<p>The container starts the server with:</p>
+<pre><code>orca-ide serve --bind 127.0.0.1 --port 6768 --no-pairing
+</code></pre>
+<p>The pod runs under the <code>restricted-v2</code> SCC with all capabilities dropped, no privilege escalation, and <code>RuntimeDefault</code> seccomp. It doesn't mount a service account token or any credentials. Requests are 250m CPU and 512Mi memory, with limits of 1 CPU and 2Gi.</p>
+<p>The server started fine, but our readiness probe called <code>ss</code>, which isn't on the <code>PATH</code> in the image. We replaced it with a check for the loopback listener in <code>/proc/net/tcp</code>:</p>
+<pre><code>grep -q ' 0100007F:1A70 00000000:0000 0A ' /proc/net/tcp
+</code></pre>
+<p>The second rollout succeeded. You can inspect both probes in the <a href="https://github.com/aicatalyst-team/orca/blob/autopoc/kubernetes/orca-server-deployment.yaml">Deployment manifest</a>.</p>
+<h2>Running the PoC tests</h2>
+<p>A test script, <code>poc_test.py</code> in the fork, ran five scenarios against the live pod. Every one passed on its first attempt:</p>
+<table>
+<thead>
+<tr>
+<th>Scenario</th>
+<th>Result</th>
+<th>What it showed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>serve-flags-help</td>
+<td>Pass</td>
+<td>Version 1.4.316; <code>serve</code> supports <code>--bind</code>, <code>--port</code>, <code>--no-pairing</code></td>
+</tr>
+<tr>
+<td>server-status</td>
+<td>Pass</td>
+<td>Runtime ready and connected; port 6768 bound only to loopback</td>
+</tr>
+<tr>
+<td>repo-add</td>
+<td>Pass</td>
+<td>A disposable Git repository registered and listed</td>
+</tr>
+<tr>
+<td>worktree-create</td>
+<td>Pass</td>
+<td>New task branch from <code>main</code>; a new file stayed out of the main checkout</td>
+</tr>
+<tr>
+<td>worktree-terminal-lifecycle</td>
+<td>Pass</td>
+<td>An Orca terminal ran <code>git status</code> in the worktree; review note and <code>in-review</code> status read back; worktree removed</td>
+</tr>
+</tbody>
+</table>
+<p>To repeat the basic checks on your own deployment:</p>
+<pre><code>export ORCA_NAMESPACE=&quot;${ORCA_NAMESPACE:?Set the target project first}&quot;
+oc exec deploy/orca-server -n &quot;$ORCA_NAMESPACE&quot; -- orca-ide --version
+oc exec deploy/orca-server -n &quot;$ORCA_NAMESPACE&quot; -- orca-ide status --json
+</code></pre>
+<p>The last two scenarios cover the part that matters most for agents, the task lifecycle:</p>
+<figure><svg width="979pt" height="83pt"
+ viewBox="0.00 0.00 979.00 83.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(21.6 61.45)">
+<polygon fill="#f6f6f6" stroke="none" points="-21.6,21.6 -21.6,-61.45 957.78,-61.45 957.78,21.6 -21.6,21.6"/>
+
+<g id="node1" class="node">
+<title>a</title>
+<path fill="white" stroke="#a30000" d="M12,-0.5C12,-0.5 170.67,-0.5 170.67,-0.5 176.67,-0.5 182.67,-6.5 182.67,-12.5 182.67,-12.5 182.67,-27.35 182.67,-27.35 182.67,-33.35 176.67,-39.35 170.67,-39.35 170.67,-39.35 12,-39.35 12,-39.35 6,-39.35 0,-33.35 0,-27.35 0,-27.35 0,-12.5 0,-12.5 0,-6.5 6,-0.5 12,-0.5"/>
+<text xml:space="preserve" text-anchor="middle" x="91.34" y="-15.25" font-family="Sans" font-size="14.00">Create a task worktree</text>
+</g>
+
+<g id="node2" class="node">
+<title>b</title>
+<path fill="white" stroke="#a30000" d="M230.67,-0.5C230.67,-0.5 429.84,-0.5 429.84,-0.5 435.84,-0.5 441.84,-6.5 441.84,-12.5 441.84,-12.5 441.84,-27.35 441.84,-27.35 441.84,-33.35 435.84,-39.35 429.84,-39.35 429.84,-39.35 230.67,-39.35 230.67,-39.35 224.67,-39.35 218.67,-33.35 218.67,-27.35 218.67,-27.35 218.67,-12.5 218.67,-12.5 218.67,-6.5 224.67,-0.5 230.67,-0.5"/>
+<text xml:space="preserve" text-anchor="middle" x="330.26" y="-15.25" font-family="Sans" font-size="14.00">Run git status in its terminal</text>
+</g>
+
+<g id="edge1" class="edge">
+<title>a&#45;&gt;b</title>
+<path fill="none" stroke="#a30000" d="M182.92,-19.92C190.82,-19.92 198.9,-19.92 207,-19.92"/>
+<polygon fill="#a30000" stroke="#a30000" points="206.94,-23.43 216.94,-19.93 206.94,-16.43 206.94,-23.43"/>
+</g>
+
+<g id="node3" class="node">
+<title>c</title>
+<path fill="white" stroke="#a30000" d="M489.84,-0.5C489.84,-0.5 610.26,-0.5 610.26,-0.5 616.26,-0.5 622.26,-6.5 622.26,-12.5 622.26,-12.5 622.26,-27.35 622.26,-27.35 622.26,-33.35 616.26,-39.35 610.26,-39.35 610.26,-39.35 489.84,-39.35 489.84,-39.35 483.84,-39.35 477.84,-33.35 477.84,-27.35 477.84,-27.35 477.84,-12.5 477.84,-12.5 477.84,-6.5 483.84,-0.5 489.84,-0.5"/>
+<text xml:space="preserve" text-anchor="middle" x="550.05" y="-15.25" font-family="Sans" font-size="14.00">Save review note</text>
+</g>
+
+<g id="edge2" class="edge">
+<title>b&#45;&gt;c</title>
+<path fill="none" stroke="#a30000" d="M442.07,-19.92C450.19,-19.92 458.29,-19.92 466.2,-19.92"/>
+<polygon fill="#a30000" stroke="#a30000" points="466.12,-23.43 476.12,-19.93 466.12,-16.43 466.12,-23.43"/>
+</g>
+
+<g id="node4" class="node">
+<title>d</title>
+<path fill="white" stroke="#a30000" d="M670.26,-0.5C670.26,-0.5 924.18,-0.5 924.18,-0.5 930.18,-0.5 936.18,-6.5 936.18,-12.5 936.18,-12.5 936.18,-27.35 936.18,-27.35 936.18,-33.35 930.18,-39.35 924.18,-39.35 924.18,-39.35 670.26,-39.35 670.26,-39.35 664.26,-39.35 658.26,-33.35 658.26,-27.35 658.26,-27.35 658.26,-12.5 658.26,-12.5 658.26,-6.5 664.26,-0.5 670.26,-0.5"/>
+<text xml:space="preserve" text-anchor="middle" x="797.22" y="-15.25" font-family="Sans" font-size="14.00">Close terminal and remove worktree</text>
+</g>
+
+<g id="edge3" class="edge">
+<title>c&#45;&gt;d</title>
+<path fill="none" stroke="#a30000" d="M622.62,-19.92C630.4,-19.92 638.5,-19.92 646.78,-19.92"/>
+<polygon fill="#a30000" stroke="#a30000" points="646.65,-23.43 656.65,-19.93 646.65,-16.43 646.65,-23.43"/>
+</g>
+</g>
+</svg></figure>
+<p>These checks establish functional behavior. We did not benchmark latency or throughput.</p>
+<h2>What we learned</h2>
+<p>The unmodified release bundle ran under default restrictions once the image and Deployment handled arbitrary UIDs. That was the main thing we wanted to know.</p>
+<p>We bound the server to loopback, disabled pairing and created no Service or Route. We configured no network path into the server, and we didn't test exposing it.</p>
+<p>Worktrees aren't a security boundary. They keep task changes apart, but every worktree shares the pod's filesystem and user. If you need tenant isolation, look at a pod or project per user or task.</p>
+<p>The pod stores its state on temporary volumes. Replacing the pod loses the workspaces. A persistence test would require durable storage. Orca's server mode is also beta with frequent releases, so pin a version you've tested.</p>
+<h2>Try it yourself</h2>
+<p>Follow the <a href="https://github.com/aicatalyst-team/orca/tree/autopoc/autopoc/orca-server">build, deployment, and test instructions</a>. Set <code>ORCA_NAMESPACE</code> to your own test project. The <a href="https://github.com/aicatalyst-team/orca/blob/autopoc-artifacts/runs/7014f4b241d44ce083c063f46c04aa17/report/f3af45b3af6fa278f25f6fd19f5d92a04f2f557799902a02496d0cb206edbb85/poc-report.md">PoC report</a> includes the captured results and limitations.</p>
+<p>A follow-up experiment could connect an agent in a worktree to a model served by OpenShift AI, then verify that the task survives pod replacement with persistent storage.</p></article></body></html>
